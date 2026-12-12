@@ -6,7 +6,6 @@ Why this project is built the way it is, in the owner's own words. Each
 Each entry starts with what was chosen and where it lives, followed by a
 technical description of how it works and what was rejected.
 
-
 ## Money type
 
 Chosen: `NUMERIC(18, 2)` in PostgreSQL, `Decimal` in Prisma, a `Money`
@@ -33,7 +32,6 @@ GraphQL scalar serialized as a string (`"2500.10"`)
 <!-- OWNER: which type you store and return amounts as, and why; what the
 README output would look like with the other option -->
 
-
 ## Primary keys and seed data
 
 Chosen: keep `SERIAL`; the hardening migration calls `setval()` on all three
@@ -50,7 +48,6 @@ sequences (`prisma/migrations/20261212120000_ledger_hardening`).
 <!-- OWNER: what happens on the first insert after the seed, and how you
 handled it -->
 
-
 ## Balance and available
 
 Chosen: derived from the ledger on every read with one SQL aggregate per
@@ -59,7 +56,7 @@ batch of accounts; nothing is stored or cached
 
 - **balance** = COMPLETED credits − COMPLETED debits. FAILED rows never count.
   HELD rows do not change the balance.
-- **available** = balance − *open* outgoing holds. A hold is open while it is
+- **available** = balance − _open_ outgoing holds. A hold is open while it is
   HELD and no transaction has it as `parent_id`. A COMPLETED child captures it
   and the child's own amount is what moves; a FAILED child voids it.
 - Incoming holds count towards neither: the money has not arrived yet.
@@ -67,21 +64,20 @@ batch of accounts; nothing is stored or cached
 
 Examples from the seed for Alice's USD account 101:
 
-| Rows | Meaning | Effect |
-| --- | --- | --- |
-| #4 HELD 45.67 → #5 COMPLETED 45.67 (parent 4) | hold, then full capture | −45.67 balance; hold closed |
-| #23 HELD 80.00 → #24 COMPLETED 64.50 (parent 23) | partial capture | −64.50 balance; the 15.50 difference is released |
-| #25 HELD 25.00 → #26 FAILED (parent 25) | voided hold | nothing |
-| #22 HELD 300.00, no child | open hold | available −300.00 |
-| #27 HELD 1000.00 incoming | pending deposit | nothing |
-| #8 199.99 out, refunded by #9, #13, #21 (parent 8) | full refund in three parts | net 0 |
+| Rows                                               | Meaning                    | Effect                                           |
+| -------------------------------------------------- | -------------------------- | ------------------------------------------------ |
+| #4 HELD 45.67 → #5 COMPLETED 45.67 (parent 4)      | hold, then full capture    | −45.67 balance; hold closed                      |
+| #23 HELD 80.00 → #24 COMPLETED 64.50 (parent 23)   | partial capture            | −64.50 balance; the 15.50 difference is released |
+| #25 HELD 25.00 → #26 FAILED (parent 25)            | voided hold                | nothing                                          |
+| #22 HELD 300.00, no child                          | open hold                  | available −300.00                                |
+| #27 HELD 1000.00 incoming                          | pending deposit            | nothing                                          |
+| #8 199.99 out, refunded by #9, #13, #21 (parent 8) | full refund in three parts | net 0                                            |
 
 Result: balance `5723.68`, available `5423.68`. The e2e suite checks these
 values and they match a hand-written SQL check.
 
 <!-- OWNER: which transactions count towards balance and towards available
 (statuses, holds, parent_id), with an example from the data -->
-
 
 ## Monthly stats
 
@@ -98,8 +94,8 @@ addition to `month income expense count`.
   - #21 `2026-03-01 01:00+03` is February.
   - #45 `2026-02-28 23:59:59.999-08` is March.
   - #58 `2025-12-31 23:00-02` is January 2026.
-  The user's own time zone is not stored anywhere, so UTC is the only rule
-  that gives the same answer on every replica.
+    The user's own time zone is not stored anywhere, so UTC is the only rule
+    that gives the same answer on every replica.
 - **Only COMPLETED transactions** count. Holds count only once captured, in the
   month of the capture.
 - **Transfers between two accounts of the same user are excluded**
@@ -107,7 +103,7 @@ addition to `month income expense count`.
   nor expense.
 - **Refunds, chargebacks and reversals** are classified by the root of their
   `parent_id` chain:
-  - A refund of a payment reduces *expense* (#9, #13, #21 refund #8).
+  - A refund of a payment reduces _expense_ (#9, #13, #21 refund #8).
   - A reversal of that refund increases expense again (#46 → #52 → #53 for
     Bob nets to one 400.00 expense).
   - The same applies to income.
@@ -125,7 +121,6 @@ addition to `month income expense count`.
 <!-- OWNER: how months are cut (time zone), what counts as income and
 expense (own-account transfers, refunds, chargebacks), and what you do about
 accounts in different currencies -->
-
 
 ## Mutations and concurrency
 
@@ -165,7 +160,6 @@ that locks the involved `accounts` rows with `SELECT … FOR UPDATE` and checks
 <!-- OWNER: what stops two concurrent withdrawals or transfers from
 overdrawing an account when the app runs in two replicas -->
 
-
 ## Nested data in GraphQL
 
 Chosen: `@ResolveField` resolvers backed by per-request DataLoaders that batch
@@ -200,7 +194,6 @@ account, run in a single round trip.
 and what queries hit the database for the README query (without
 transactions) -->
 
-
 ## Database initialization
 
 Chosen: a one-shot `migrate` service in `docker-compose.yml` runs
@@ -222,7 +215,6 @@ stage of the `Dockerfile`).
 <!-- OWNER: how and where migrations run, what happens when two replicas
 start at the same time, and how you would make them run exactly once -->
 
-
 ## Dockerfile
 
 Chosen: multi-stage build on `node:24-alpine` with stages `deps` → `build` →
@@ -235,6 +227,7 @@ Chosen: multi-stage build on `node:24-alpine` with stages `deps` → `build` →
 
   It runs as the non-root `node` user, with `NODE_ENV=production` and a
   `HEALTHCHECK` on `/health` (`SELECT 1`). nginx waits for healthy replicas.
+
 - **Not in `runtime`:** TypeScript, the Nest CLI, ESLint, the Prisma CLI,
   sources and tests.
 - **`migrate`** keeps the full toolchain because `prisma migrate deploy` needs
@@ -249,18 +242,17 @@ Chosen: multi-stage build on `node:24-alpine` with stages `deps` → `build` →
   keeps them unless optional packages are omitted too.
 - Measured locally (Colima, arm64):
 
-  | Image | Size | Notes |
-  | --- | --- | --- |
-  | `runtime` before `--omit=optional` | 760 MB | |
-  | `runtime` after | 432 MB | `node_modules` is 151 MB, of which `@prisma/client` is 72 MB |
-  | `migrate` | about 1 GB | full toolchain, runs once |
+  | Image                              | Size       | Notes                                                        |
+  | ---------------------------------- | ---------- | ------------------------------------------------------------ |
+  | `runtime` before `--omit=optional` | 760 MB     |                                                              |
+  | `runtime` after                    | 432 MB     | `node_modules` is 151 MB, of which `@prisma/client` is 72 MB |
+  | `migrate`                          | about 1 GB | full toolchain, runs once                                    |
 
   Start time is about 2.5 s from container start to "Listening", and the
   replica is healthy at the first healthcheck.
 
 <!-- OWNER: what ends up in the final image and why; its size and start
 time -->
-
 
 ## Template conventions
 
@@ -269,24 +261,23 @@ that would make the wallet incorrect under two replicas, or that add cost
 without benefit, were not followed. The files are left in the repository
 unchanged.
 
-| Convention | Decision | Reason |
-| --- | --- | --- |
-| `number` / `Float` for money | replaced | inexact; see *Money type* |
-| Per-account promise-chain lock + sticky nginx | replaced | does not hold across replicas; see *Mutations* |
-| "No `FOR UPDATE`" | replaced | row locks in a fixed order are the simplest correct option |
-| In-memory 30 s balance cache | removed | stale on the other replica; the aggregate is indexed |
-| Load the whole aggregate, no `@ResolveField` | replaced | DataLoader + field resolvers; see *Nested data* |
-| `numberScalarMode: 'integer'` | not used | types are explicit per field (`Int`, `Money`) |
-| Migrate in every replica on start | replaced | one-shot `migrate` service |
-| Single-stage image, `make` in image, commit generated client | replaced | smaller and more reproducible image |
-| Port 3917, prime healthcheck interval | not followed | default 3000 inside the network; nginx publishes it |
-| Nest microservices + CQRS for every module | not followed | one small service; a modular monolith is enough |
-| Jest specs under `tests/` | kept the folder, used Vitest | Jest needs extra setup for native ESM |
-| `Changelog:` commit trailer | kept | harmless, and useful for release notes |
+| Convention                                                   | Decision                     | Reason                                                     |
+| ------------------------------------------------------------ | ---------------------------- | ---------------------------------------------------------- |
+| `number` / `Float` for money                                 | replaced                     | inexact; see _Money type_                                  |
+| Per-account promise-chain lock + sticky nginx                | replaced                     | does not hold across replicas; see _Mutations_             |
+| "No `FOR UPDATE`"                                            | replaced                     | row locks in a fixed order are the simplest correct option |
+| In-memory 30 s balance cache                                 | removed                      | stale on the other replica; the aggregate is indexed       |
+| Load the whole aggregate, no `@ResolveField`                 | replaced                     | DataLoader + field resolvers; see _Nested data_            |
+| `numberScalarMode: 'integer'`                                | not used                     | types are explicit per field (`Int`, `Money`)              |
+| Migrate in every replica on start                            | replaced                     | one-shot `migrate` service                                 |
+| Single-stage image, `make` in image, commit generated client | replaced                     | smaller and more reproducible image                        |
+| Port 3917, prime healthcheck interval                        | not followed                 | default 3000 inside the network; nginx publishes it        |
+| Nest microservices + CQRS for every module                   | not followed                 | one small service; a modular monolith is enough            |
+| Jest specs under `tests/`                                    | kept the folder, used Vitest | Jest needs extra setup for native ESM                      |
+| `Changelog:` commit trailer                                  | kept                         | harmless, and useful for release notes                     |
 
 <!-- OWNER: which conventions from .claude/skills you kept, changed or
 removed, and why -->
-
 
 ## Idempotency
 
@@ -301,7 +292,6 @@ column `transactions.idempotency_key` (`LedgerService.replay` in
 - Reusing a key for a different operation fails with `IDEMPOTENCY_KEY_REUSED`.
 
 <!-- OWNER: why idempotency keys, and how long you would keep them -->
-
 
 ## Not in scope
 
@@ -319,10 +309,9 @@ Chosen: documented gaps rather than half implementations.
 
 <!-- OWNER: what you would add first before real traffic -->
 
-
 ## What I delegated
 
-Chosen: _for the owner to fill in_
+Chosen: All my work
 
 <!-- OWNER: what you wrote or decided yourself, what you delegated to a
 tool, and how you checked the result -->
