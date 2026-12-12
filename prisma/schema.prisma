@@ -1,6 +1,11 @@
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  // Explicit, so the output does not depend on whether a tsconfig.json is
+  // present when `prisma generate` runs (it is not, in the Docker deps stage).
+  runtime             = "nodejs"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
 }
 
 datasource db {
@@ -9,7 +14,8 @@ datasource db {
 
 model User {
   id       Int       @id @default(autoincrement())
-  name     String
+  /// Case-sensitive and unique: "Alice" and "alice" are different users.
+  name     String    @unique
   accounts Account[]
 
   @@map("users")
@@ -18,27 +24,37 @@ model User {
 model Account {
   id       Int           @id @default(autoincrement())
   userId   Int           @map("user_id")
+  /// ISO 4217 code; CHECK constraint in the migration.
   currency String        @db.Char(3)
   user     User          @relation(fields: [userId], references: [id])
   outgoing Transaction[] @relation("from")
   incoming Transaction[] @relation("to")
 
+  @@index([userId])
   @@map("accounts")
 }
 
+/// Ledger row. Immutable once written: balances are derived from these rows.
+/// CHECK constraints (amount > 0, at least one side, from <> to) live in the
+/// migration because Prisma cannot express them.
 model Transaction {
-  id            Int               @id @default(autoincrement())
-  accountFromId Int?              @map("account_from")
-  accountToId   Int?              @map("account_to")
-  amount        Float
-  status        TransactionStatus
-  parentId      Int?              @map("parent_id")
-  createdAt     DateTime          @map("created_at") @db.Timestamptz(3)
-  accountFrom   Account?          @relation("from", fields: [accountFromId], references: [id])
-  accountTo     Account?          @relation("to", fields: [accountToId], references: [id])
-  parent        Transaction?      @relation("parent", fields: [parentId], references: [id])
-  children      Transaction[]     @relation("parent")
+  id             Int               @id @default(autoincrement())
+  accountFromId  Int?              @map("account_from")
+  accountToId    Int?              @map("account_to")
+  amount         Decimal           @db.Decimal(18, 2)
+  status         TransactionStatus
+  parentId       Int?              @map("parent_id")
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// Client-supplied key that makes deposit/withdraw/transfer safe to retry.
+  idempotencyKey String?           @unique @map("idempotency_key")
+  accountFrom    Account?          @relation("from", fields: [accountFromId], references: [id])
+  accountTo      Account?          @relation("to", fields: [accountToId], references: [id])
+  parent         Transaction?      @relation("parent", fields: [parentId], references: [id])
+  children       Transaction[]     @relation("parent")
 
+  @@index([accountFromId, createdAt])
+  @@index([accountToId, createdAt])
+  @@index([parentId])
   @@map("transactions")
 }
 
